@@ -25,7 +25,9 @@ features:
     details: Double-click, hover, right-click, or drag a thumbnail straight into another app.
 ---
 
+<div class="home-demo-frame">
 <video class="home-demo" src="/demo.mp4" loop muted playsinline preload="auto" aria-label="Screenie demo: taking a screenshot with Command-Shift-4, opening it from the menu bar, then selecting and acting on screenshots"></video>
+</div>
 
 <div class="home-footnote">
 
@@ -47,6 +49,7 @@ onMounted(() => {
       } else {
         target.pause()
       }
+      target.parentElement.classList.toggle('is-playing', isIntersecting)
     }
   }, { threshold: 0.6 })
   document.querySelectorAll('.home-demo').forEach((v) => observer.observe(v))
@@ -55,13 +58,29 @@ onUnmounted(() => observer?.disconnect())
 </script>
 
 <style>
-.home-demo {
-  display: block;
-  width: 100%;
+.home-demo-frame {
+  position: relative;
   max-width: 960px;
   margin: 48px auto 32px;
   border-radius: 12px;
+  overflow: hidden;
   box-shadow: var(--vp-shadow-3);
+}
+.home-demo {
+  display: block;
+  width: 100%;
+}
+/* Grey veil that fades out once the demo is in view and playing. */
+.home-demo-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(128, 128, 128, 0.35);
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+.home-demo-frame.is-playing::after {
+  opacity: 0;
 }
 .home-footnote {
   text-align: center;
