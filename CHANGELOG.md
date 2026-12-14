@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- An About button (ⓘ) in the popover footer shows the version, author, and links to the website, docs, and GitHub
+- Install page now shows a Screenie.zip link and a Homebrew link under the download button
+
 ### Changed
 - Faster rescans of large screenshot folders, such as a busy Desktop or Downloads folder
 - Fewer disk lookups when reading Spotlight results

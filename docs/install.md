@@ -6,13 +6,14 @@ Screenie runs on macOS 14 (Sonoma) or later. Building it yourself? See the [deve
 
 <div class="download-button">
   <VPButton size="big" text="Download Screenie.dmg" href="https://github.com/dustinmichels/screenie/releases/latest/download/Screenie.dmg" target="_self" />
+  <span class="download-meta">Latest release · macOS 14 or later<br><a href="https://github.com/dustinmichels/screenie/releases/latest/download/Screenie.zip">Screenie.zip</a> · <a href="#homebrew">Homebrew</a></span>
 </div>
 
 1. Download **Screenie.dmg** with the button above. It's always the [latest GitHub release](https://github.com/dustinmichels/screenie/releases/latest).
 2. Open it, then drag **Screenie.app** onto the **Applications** shortcut in the window that appears.
 3. Eject the **Screenie** disk image (in Finder's sidebar, or drag it to the Trash), then open Screenie from Applications.
 
-Prefer a zip? Each release also has **Screenie.zip** ([direct download](https://github.com/dustinmichels/screenie/releases/latest/download/Screenie.zip)) with the same app: open it, then drag **Screenie.app** into Applications.
+Prefer the zip? It has the same app: open it, then drag **Screenie.app** into Applications.
 
 Screenie is signed and notarized by Apple, so it opens without security warnings. A circle appears in the menu bar. There's no Dock icon or app window; you use Screenie from the menu bar.
 
@@ -70,7 +71,7 @@ Screenie reads the location macOS saves screenshots to, which you set in ⌘⇧5
 
 ## Updating
 
-Screenie checks GitHub for a new release when it launches and when you open the popover, at most once a day. To check right away, click **Check for Updates…** in the popover footer.
+Screenie checks GitHub for a new release when it launches and when you open the popover, at most once a day. To check right away, click **ⓘ Info** in the popover footer, then **Check for Updates…**.
 
 When a new version is out, Screenie asks whether to update:
 
@@ -80,7 +81,7 @@ When a new version is out, Screenie asks whether to update:
 
 To update by hand instead:
 
-1. Quit Screenie: **Quit Screenie** in the popover footer, or ⌘Q while the popover is open.
+1. Quit Screenie: **Quit** in the popover footer, or ⌘Q while the popover is open.
 2. Download the new **Screenie.dmg** from the [latest release](https://github.com/dustinmichels/screenie/releases/latest) and open it.
 3. Drag the new **Screenie.app** onto the **Applications** shortcut and choose **Replace**, then eject the disk image.
 4. Open Screenie.
@@ -92,7 +93,7 @@ Installed with Homebrew? The in-app update works the same way, or run `brew upgr
 ## Uninstall
 
 1. Uncheck **Launch at login** in the popover if you turned it on.
-2. Click **Quit Screenie** (⌘Q while the popover is open).
+2. Click **Quit** in the popover footer (⌘Q while the popover is open).
 3. Move **Screenie.app** from Applications to the Trash.
 
 Screenie stores a single preference: when you last looked at your screenshots. To remove it too, run:
@@ -109,6 +110,23 @@ import { VPButton } from 'vitepress/theme'
 
 <style>
 .download-button {
-  margin: 16px 0 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 20px 0 28px;
+  padding: 20px 24px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+}
+/* .vp-doc underlines every link, including the button */
+.vp-doc .download-button .VPButton {
+  text-decoration: none;
+}
+.download-meta {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
 }
 </style>

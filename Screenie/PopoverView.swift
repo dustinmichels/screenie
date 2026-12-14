@@ -21,6 +21,8 @@ struct PopoverView: View {
     /// Screenshots waiting on the Move to Trash confirmation; non-nil shows the dialog.
     @State private var pendingTrash: [Screenshot]?
 
+    @State private var showAbout = false
+
     private static let columns = [GridItem](
         repeating: GridItem(.fixed(Thumbnail.pointSize), spacing: 12), count: 2
     )
@@ -93,6 +95,7 @@ struct PopoverView: View {
             highlighted = nil
             pendingTrash = nil
             selection = []
+            showAbout = false
         }
         // The window outlives a close, so only screenshots arriving while it's open count as seen.
         .onChange(of: store.screenshots.first?.createdAt) {
@@ -115,8 +118,17 @@ struct PopoverView: View {
                 Button("Deselect All") { selection = [] }
             }
             Spacer()
-            Button("Check for Updates\u{2026}") { Task { await updater.checkNow() } }
-                .disabled(updater.isBusy)
+            Button {
+                showAbout.toggle()
+            } label: {
+                Label("Info", systemImage: "info.circle")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.borderless)
+            .help("About Screenie")
+            .popover(isPresented: $showAbout, arrowEdge: .top) {
+                AboutView(updater: updater) { showAbout = false }
+            }
             Button("Quit Screenie") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
@@ -158,6 +170,35 @@ struct PopoverView: View {
     private static let filesAndFoldersSettings = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
     )!
+}
+
+/// App name, version, update check, author, and links; shown from the footer's info button.
+private struct AboutView: View {
+    let updater: UpdateChecker
+    /// Closes this popover, so the update check's alert isn't stacked on top of it.
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 64, height: 64)
+            Text("Screenie").font(.headline)
+            Text("Version \(UpdateChecker.currentVersion)").foregroundStyle(.secondary)
+            Button("Check for Updates\u{2026}") {
+                dismiss()
+                Task { await updater.checkNow() }
+            }
+            .controlSize(.small)
+            .disabled(updater.isBusy)
+            Text("Created by Dustin Michels").padding(.top, 4)
+            Link("dustinmichels.com", destination: URL(string: "https://dustinmichels.com")!)
+            Link("Documentation", destination: URL(string: "https://dustinmichels.github.io/screenie/")!)
+            Link("GitHub", destination: URL(string: "https://github.com/dustinmichels/screenie")!)
+        }
+        .padding(20)
+        .frame(minWidth: 220)
+    }
 }
 
 /// One grid item: the thumbnail, fitted into a fixed-size cell, with its age underneath.
