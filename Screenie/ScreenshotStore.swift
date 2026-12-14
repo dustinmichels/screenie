@@ -28,7 +28,8 @@ final class ScreenshotStore {
     /// from `thumbnails`.
     private(set) var screenshots: [Screenshot] = [] {
         didSet {
-            let current = Dictionary(screenshots.map { ($0.url, $0.modifiedAt) }, uniquingKeysWith: { first, _ in first })
+            let current = Dictionary(
+                screenshots.map { ($0.url, $0.modifiedAt) }, uniquingKeysWith: { first, _ in first })
             for shot in oldValue where current[shot.url] != shot.modifiedAt { thumbnails.remove(shot.url) }
             updateUnseen()
         }

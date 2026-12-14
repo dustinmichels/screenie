@@ -104,19 +104,20 @@ final class ScreenshotWatcher {
         // Read lazily so skipped dot-files don't eat into the limit. Spotlight ignores a scope
         // it can't read (privacy denial, missing folder) and searches the whole disk instead,
         // so results outside `folder` are dropped.
-        queryItems = Array((0..<query.resultCount).lazy.compactMap { index -> Screenshot? in
-            guard let result = self.query.result(at: index) as? NSMetadataItem,
-                  let path = result.value(forAttribute: NSMetadataItemPathKey) as? String,
-                  path.hasPrefix(self.folderPrefix),
-                  !Self.isHidden(relativePath: path.dropFirst(self.folderPrefix.count))
-            else { return nil }
-            // Explicit `isDirectory` skips the stat `URL(fileURLWithPath:)` does per result.
-            let url = URL(fileURLWithPath: path, isDirectory: false)
-            guard !Self.isRecording(url) else { return nil }
-            let createdAt = result.value(forAttribute: "kMDItemContentCreationDate") as? Date ?? .distantPast
-            let modifiedAt = result.value(forAttribute: "kMDItemContentModificationDate") as? Date ?? createdAt
-            return Screenshot(url: url, createdAt: createdAt, modifiedAt: modifiedAt)
-        }.prefix(limit))
+        queryItems = Array(
+            (0..<query.resultCount).lazy.compactMap { index -> Screenshot? in
+                guard let result = self.query.result(at: index) as? NSMetadataItem,
+                    let path = result.value(forAttribute: NSMetadataItemPathKey) as? String,
+                    path.hasPrefix(self.folderPrefix),
+                    !Self.isHidden(relativePath: path.dropFirst(self.folderPrefix.count))
+                else { return nil }
+                // Explicit `isDirectory` skips the stat `URL(fileURLWithPath:)` does per result.
+                let url = URL(fileURLWithPath: path, isDirectory: false)
+                guard !Self.isRecording(url) else { return nil }
+                let createdAt = result.value(forAttribute: "kMDItemContentCreationDate") as? Date ?? .distantPast
+                let modifiedAt = result.value(forAttribute: "kMDItemContentModificationDate") as? Date ?? createdAt
+                return Screenshot(url: url, createdAt: createdAt, modifiedAt: modifiedAt)
+            }.prefix(limit))
         publish()
     }
 
@@ -171,10 +172,10 @@ final class ScreenshotWatcher {
         }
         let found = contents.compactMap { url -> Screenshot? in
             guard let values = try? url.resourceValues(forKeys: keys),
-                  values.isRegularFile == true,
-                  // Cheap xattr miss rules out most files before the UTType lookup.
-                  Self.isScreenCapture(url),
-                  !Self.isRecording(url)
+                values.isRegularFile == true,
+                // Cheap xattr miss rules out most files before the UTType lookup.
+                Self.isScreenCapture(url),
+                !Self.isRecording(url)
             else { return nil }
             let createdAt = values.creationDate ?? .distantPast
             return Screenshot(url: url, createdAt: createdAt, modifiedAt: values.contentModificationDate ?? createdAt)
