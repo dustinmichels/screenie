@@ -36,6 +36,7 @@ struct ThumbnailView: View {
             }
         }
         .task(id: url) {
+            guard image == nil else { return }
             let loaded = await cache.thumbnail(for: url, scale: scale)
             image = loaded
             failed = loaded == nil

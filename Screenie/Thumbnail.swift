@@ -61,9 +61,10 @@ final class ThumbnailCache: @unchecked Sendable {
         cache.setObject(image, forKey: url as NSURL, cost: Self.cost(of: image))
     }
 
-    /// Drops `url`'s thumbnail. Runs on the decode queue, so a decode already queued or in flight
-    /// for `url` can't re-insert it afterwards.
+    /// Drops `url`'s thumbnail now, so a lookup right after misses, and again on the decode queue,
+    /// so a decode already queued or in flight for `url` can't re-insert it afterwards.
     func remove(_ url: URL) {
+        cache.removeObject(forKey: url as NSURL)
         queue.async { [cache] in cache.removeObject(forKey: url as NSURL) }
     }
 

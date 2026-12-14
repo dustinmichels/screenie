@@ -4,7 +4,11 @@ Screenie runs on macOS 14 (Sonoma) or later. Building it yourself? See the [deve
 
 ## Download
 
-1. Download **Screenie.dmg** from the [latest GitHub release](https://github.com/dustinmichels/screenie/releases/latest) ([direct download](https://github.com/dustinmichels/screenie/releases/latest/download/Screenie.dmg)).
+<div class="download-button">
+  <VPButton size="big" text="Download Screenie.dmg" href="https://github.com/dustinmichels/screenie/releases/latest/download/Screenie.dmg" target="_self" />
+</div>
+
+1. Download **Screenie.dmg** with the button above. It's always the [latest GitHub release](https://github.com/dustinmichels/screenie/releases/latest).
 2. Open it, then drag **Screenie.app** onto the **Applications** shortcut in the window that appears.
 3. Eject the **Screenie** disk image (in Finder's sidebar, or drag it to the Trash), then open Screenie from Applications.
 
@@ -98,3 +102,13 @@ defaults delete com.dustinmichels.Screenie
 ```
 
 Installed with Homebrew? Do step 1, then run `brew uninstall --cask screenie` (it quits Screenie and removes the app). `brew uninstall --zap --cask screenie` also deletes the preference. To also stop trusting the cask, run `brew untrust --cask dustinmichels/tap/screenie`.
+
+<script setup>
+import { VPButton } from 'vitepress/theme'
+</script>
+
+<style>
+.download-button {
+  margin: 16px 0 24px;
+}
+</style>

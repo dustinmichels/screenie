@@ -24,11 +24,12 @@ final class ScreenshotStore {
     }
 
     /// Screenshots in `folderURL`, newest first. Thumbnails of items that leave the list
-    /// (deleted, moved, renamed, or pushed past the cap) are dropped from `thumbnails`.
+    /// (deleted, moved, renamed, or pushed past the cap) or whose file was edited are dropped
+    /// from `thumbnails`.
     private(set) var screenshots: [Screenshot] = [] {
         didSet {
-            let current = Set(screenshots.map(\.url))
-            for shot in oldValue where !current.contains(shot.url) { thumbnails.remove(shot.url) }
+            let current = Dictionary(screenshots.map { ($0.url, $0.modifiedAt) }, uniquingKeysWith: { first, _ in first })
+            for shot in oldValue where current[shot.url] != shot.modifiedAt { thumbnails.remove(shot.url) }
             updateUnseen()
         }
     }
@@ -86,14 +87,17 @@ final class ScreenshotStore {
     /// the first failure; screenshots that couldn't be moved stay listed.
     func trash(_ shots: [Screenshot]) throws {
         var firstError: Error?
+        var trashed: [URL] = []
         for shot in shots {
             do {
                 try FileManager.default.trashItem(at: shot.url, resultingItemURL: nil)
-                watcher?.remove(shot.url)
+                trashed.append(shot.url)
             } catch {
                 if firstError == nil { firstError = error }
             }
         }
+        // One publish for the batch, not one list update per file.
+        if !trashed.isEmpty { watcher?.remove(trashed) }
         if let firstError { throw firstError }
     }
 

@@ -188,6 +188,9 @@ private struct ScreenshotCell: View {
     /// Briefly true after a successful copy, so the copy button can confirm it.
     @State private var didCopy = false
 
+    /// Pending reset of `didCopy`; replaced on each copy so a repeat copy gets the full delay.
+    @State private var copyReset: Task<Void, Never>?
+
     /// Hover button under the pointer; its title replaces the age line. Shown in-view rather than
     /// with `.help`: AppKit tooltips only appear while the app is active, and an `LSUIElement` app
     /// usually isn't while the popover is open.
@@ -199,6 +202,8 @@ private struct ScreenshotCell: View {
     var body: some View {
         VStack(spacing: 4) {
             ThumbnailView(url: shot.url, cache: store.thumbnails)
+                // A new view, so an edited file's thumbnail is decoded again.
+                .id(shot.modifiedAt)
                 .frame(width: Thumbnail.pointSize, height: Thumbnail.pointSize * 0.625)
                 .overlay(alignment: .topLeading) {
                     if isSelecting || isHovering || isSharing { checkbox.padding(4) }
@@ -346,8 +351,9 @@ private struct ScreenshotCell: View {
     private func copy() {
         guard canCopy, ScreenshotActions.copyImage(shot.url) else { return NSSound.beep() }
         didCopy = true
-        Task {
-            try? await Task.sleep(for: .seconds(1.2))
+        copyReset?.cancel()
+        copyReset = Task {
+            guard (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
             didCopy = false
         }
     }

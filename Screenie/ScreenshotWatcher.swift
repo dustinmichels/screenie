@@ -78,18 +78,19 @@ final class ScreenshotWatcher {
         followUpScan = nil
     }
 
-    /// Drops `url` from both sources and publishes now, for files the app itself removed;
+    /// Drops `urls` from both sources and publishes once, for files the app itself removed;
     /// the directory event or Spotlight update that follows then changes nothing.
-    func remove(_ url: URL) {
-        queryItems.removeAll { $0.url.path == url.path }
-        scanItems.removeAll { $0.url.path == url.path }
+    func remove(_ urls: [URL]) {
+        let paths = Set(urls.map(\.path))
+        queryItems.removeAll { paths.contains($0.url.path) }
+        scanItems.removeAll { paths.contains($0.url.path) }
         publish()
     }
 
-    /// Retries a folder that couldn't be read, e.g. after the user allowed access in System
-    /// Settings. No-op while access works.
+    /// Retries a folder that couldn't be read or watched, e.g. after the user allowed access in
+    /// System Settings or created a missing folder. No-op while access and watching work.
     func retryAccess() {
-        guard isAccessDenied else { return }
+        guard isAccessDenied || folderSource == nil else { return }
         watchFolder()
         rescanFolder()
     }
@@ -103,17 +104,19 @@ final class ScreenshotWatcher {
         // Read lazily so skipped dot-files don't eat into the limit. Spotlight ignores a scope
         // it can't read (privacy denial, missing folder) and searches the whole disk instead,
         // so results outside `folder` are dropped.
-        queryItems = Array(
-            (0..<query.resultCount).lazy.compactMap { index -> Screenshot? in
-                guard let result = self.query.result(at: index) as? NSMetadataItem,
-                    let path = result.value(forAttribute: NSMetadataItemPathKey) as? String,
-                    path.hasPrefix(self.folderPrefix)
-                else { return nil }
-                let url = URL(fileURLWithPath: path)
-                guard !Self.isTemporary(url), !Self.isRecording(url) else { return nil }
-                let createdAt = result.value(forAttribute: "kMDItemContentCreationDate") as? Date ?? .distantPast
-                return Screenshot(url: url, createdAt: createdAt)
-            }.prefix(limit))
+        queryItems = Array((0..<query.resultCount).lazy.compactMap { index -> Screenshot? in
+            guard let result = self.query.result(at: index) as? NSMetadataItem,
+                  let path = result.value(forAttribute: NSMetadataItemPathKey) as? String,
+                  path.hasPrefix(self.folderPrefix),
+                  !Self.isHidden(relativePath: path.dropFirst(self.folderPrefix.count))
+            else { return nil }
+            // Explicit `isDirectory` skips the stat `URL(fileURLWithPath:)` does per result.
+            let url = URL(fileURLWithPath: path, isDirectory: false)
+            guard !Self.isRecording(url) else { return nil }
+            let createdAt = result.value(forAttribute: "kMDItemContentCreationDate") as? Date ?? .distantPast
+            let modifiedAt = result.value(forAttribute: "kMDItemContentModificationDate") as? Date ?? createdAt
+            return Screenshot(url: url, createdAt: createdAt, modifiedAt: modifiedAt)
+        }.prefix(limit))
         publish()
     }
 
@@ -124,8 +127,19 @@ final class ScreenshotWatcher {
         let fd = open(folder.path, O_EVTONLY)
         guard fd >= 0 else { return }
         // `.write` on a directory fires when entries are added, removed, or renamed.
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
-        source.setEventHandler { [weak self] in self?.folderDidChange() }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            guard let self, let source = folderSource else { return }
+            // The folder itself was deleted or moved: the descriptor no longer names `folder`.
+            // Dropping the source lets `retryAccess()` watch a folder recreated at the path.
+            if !source.data.isDisjoint(with: [.delete, .rename]) {
+                source.cancel()
+                folderSource = nil
+            }
+            folderDidChange()
+        }
         source.setCancelHandler { close(fd) }
         source.resume()
         folderSource = source
@@ -142,7 +156,7 @@ final class ScreenshotWatcher {
     }
 
     private func rescanFolder() {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .creationDateKey]
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .creationDateKey, .contentModificationDateKey]
         // The first listing of a TCC-protected folder (Desktop, Documents, Downloads) shows the
         // privacy prompt; a denial then fails with `fileReadNoPermission` (POSIX EPERM).
         let contents: [URL]
@@ -157,11 +171,13 @@ final class ScreenshotWatcher {
         }
         let found = contents.compactMap { url -> Screenshot? in
             guard let values = try? url.resourceValues(forKeys: keys),
-                values.isRegularFile == true,
-                !Self.isRecording(url),
-                Self.isScreenCapture(url)
+                  values.isRegularFile == true,
+                  // Cheap xattr miss rules out most files before the UTType lookup.
+                  Self.isScreenCapture(url),
+                  !Self.isRecording(url)
             else { return nil }
-            return Screenshot(url: url, createdAt: values.creationDate ?? .distantPast)
+            let createdAt = values.creationDate ?? .distantPast
+            return Screenshot(url: url, createdAt: createdAt, modifiedAt: values.contentModificationDate ?? createdAt)
         }
         scanItems = Array(found.sorted { $0.createdAt > $1.createdAt }.prefix(limit))
         publish()
@@ -173,9 +189,11 @@ final class ScreenshotWatcher {
         onAccessChange?(denied)
     }
 
-    /// macOS writes `.Screenshot …` first and renames it once the capture is finished.
-    private static func isTemporary(_ url: URL) -> Bool {
-        url.lastPathComponent.hasPrefix(".")
+    /// True if any component of a path relative to `folder` is hidden, like the folder scan's
+    /// `.skipsHiddenFiles`: macOS writes `.Screenshot …` first and renames it once the capture is
+    /// finished, and a folder like `~` holds `.Trash`, where trashed screenshots would reappear.
+    private static func isHidden(relativePath: Substring) -> Bool {
+        relativePath.hasPrefix(".") || relativePath.contains("/.")
     }
 
     /// Screen recordings (`.mov` from ⌘⇧5) are deliberately not listed: thumbnails, copy, and the
@@ -184,26 +202,36 @@ final class ScreenshotWatcher {
         UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) ?? false
     }
 
-    /// Reads the bplist-encoded boolean macOS stores in the `kMDItemIsScreenCapture` xattr.
+    /// Reads the bplist-encoded boolean macOS stores in the `kMDItemIsScreenCapture` xattr
+    /// (42 bytes). One `getxattr` into a stack buffer: this runs for every file on each scan.
     private static func isScreenCapture(_ url: URL) -> Bool {
         url.withUnsafeFileSystemRepresentation { path -> Bool in
             guard let path else { return false }
-            let size = getxattr(path, screenCaptureXattr, nil, 0, 0, 0)
-            guard size > 0 else { return false }
-            var buffer = [UInt8](repeating: 0, count: size)
-            guard getxattr(path, screenCaptureXattr, &buffer, size, 0, 0) == size else { return false }
-            let value = try? PropertyListSerialization.propertyList(from: Data(buffer), format: nil)
-            return value as? Bool == true
+            return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 64) { buffer -> Bool in
+                let size = getxattr(path, screenCaptureXattr, buffer.baseAddress, buffer.count, 0, 0)
+                // Missing, or too large (ERANGE) to be an encoded boolean.
+                guard size > 0 else { return false }
+                let data = Data(buffer.prefix(size))
+                return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? Bool == true
+            }
         }
     }
 
     // MARK: Merge
 
     private func publish() {
-        // Prefer Spotlight's item (and its content creation date) where both sources agree.
+        // Prefer Spotlight's content creation date where both sources agree, but the later
+        // modification date: Spotlight reindexes an edited file seconds after the scan sees it.
         let fromQuery = Dictionary(queryItems.map { ($0.url.path, $0) }, uniquingKeysWith: { first, _ in first })
-        var merged = scanItems.map { fromQuery[$0.url.path] ?? $0 }
-        merged += queryItems.filter { $0.url.deletingLastPathComponent().path != folder.path }
+        var merged = scanItems.map { scanned in
+            guard let queried = fromQuery[scanned.url.path] else { return scanned }
+            return Screenshot(
+                url: queried.url, createdAt: queried.createdAt,
+                modifiedAt: max(queried.modifiedAt, scanned.modifiedAt)
+            )
+        }
+        let folderPath = folder.path
+        merged += queryItems.filter { $0.url.deletingLastPathComponent().path != folderPath }
         merged.sort { $0.createdAt > $1.createdAt }
         let items = Array(merged.prefix(limit))
 

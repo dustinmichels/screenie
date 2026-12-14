@@ -58,7 +58,9 @@ When macOS saves a screenshot, it tags the file with the `kMDItemIsScreenCapture
 
 For files directly in the folder, the folder listing decides what's there. Spotlight fills in anything deeper and supplies the more accurate creation date. Both sources wait for events from the system, so neither uses any CPU while nothing happens.
 
-Files that start with `.` are skipped, because macOS writes a screenshot as `.Screenshot …` and renames it when it's done. Recordings are recognized by file extension, which needs no file access.
+Files that start with `.`, and anything inside a folder that starts with `.`, are skipped. macOS writes a screenshot as `.Screenshot …` and renames it when it's done, and a screenshot folder like your home folder holds `.Trash`, where trashed screenshots would otherwise reappear. Recordings are recognized by file extension, which needs no file access.
+
+If the screenshot folder doesn't exist yet, or is deleted or moved, Screenie starts watching it again the next time you open the popover.
 
 ### The "new" dot
 
@@ -68,7 +70,7 @@ Screenie saves one value in its preferences: `lastSeenDate`, the creation date o
 
 Thumbnails come from ImageIO (`CGImageSourceCreateThumbnailAtIndex`). ImageIO shrinks the image while decoding it, so the full-resolution image is never held in memory. Each thumbnail is 160 points on its longest side at your screen's scale, rotated to match the photo's orientation data.
 
-They're decoded one at a time on a background queue and kept in an `NSCache` capped at about 20 MB. A screenshot's thumbnail is dropped from the cache once it leaves the list. The grid is lazy, so only cells you scroll to are decoded.
+They're decoded one at a time on a background queue and kept in an `NSCache` capped at about 20 MB. A screenshot's thumbnail is dropped from the cache once it leaves the list, and redrawn when the file changes, for example after you mark it up in Preview. The grid is lazy, so only cells you scroll to are decoded.
 
 ### Copying
 
